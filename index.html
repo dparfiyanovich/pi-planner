@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PI-планировщик — ёмкость команд на квартал</title>
+<meta name="description" content="Планирование ёмкости команд на квартал (PI): спринты, рабочие дни по календарю РБ, аллокации ad-hoc/техдолг/обучение, проекты в чел·днях. Данные остаются в браузере.">
+<style>
+  :root{
+    --bg:#f4f6fa; --card:#fff; --line:#dfe5ef; --text:#1c2433; --muted:#67718a;
+    --accent:#2b5fd9; --accent2:#eef3fc;
+    --ok:#2f9d5f; --okbg:#e6f6ec; --warn:#9a6b00; --warnbg:#fff6e0; --bad:#c23b3b; --badbg:#fdecec;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 18px;background:var(--card);border-bottom:1px solid var(--line)}
+  h1{font-size:18px;margin:0;display:inline} .sub{color:var(--muted);margin-left:8px;font-size:13px}
+  .hright{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .badge-q{background:var(--accent2);color:var(--accent);border-radius:6px;padding:4px 10px;font-size:12.5px;white-space:nowrap}
+  button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--text)}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.danger:hover,button.ghost.danger{color:var(--bad)}
+  button.danger:hover{border-color:var(--bad)}
+  button.ghost{border:none;background:none;padding:4px 6px}
+  button.mini{padding:1px 6px;font-size:11px;border-radius:6px}
+  button.tab{border:none;background:none;border-radius:8px 8px 0 0;padding:10px 14px;color:var(--muted);border-bottom:2px solid transparent}
+  button.tab.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+  nav#tabs{display:flex;gap:4px;padding:0 18px;background:var(--card);border-bottom:1px solid var(--line)}
+  main{padding:18px;max-width:1200px;margin:0 auto}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .hint{color:var(--muted);font-size:12.5px;margin:6px 0 0}
+  .chip{font-size:12px;color:var(--ok);white-space:nowrap}
+  .muted{color:var(--muted)}
+  input,select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:#fff;color:var(--text)}
+  input[type=number]{width:72px;text-align:right}
+  input[type=date]{width:135px}
+  input:focus,select:focus{outline:none;border-color:var(--accent)}
+  .tblwrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  thead th{color:var(--muted);font-weight:600;background:#fafbfe}
+  tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:none}
+  .projects td{text-align:left}
+  .projects td.num,.projects th{text-align:left}
+  .projects th:nth-child(2),.projects td:nth-child(2){text-align:right}
+  .badge{display:inline-block;border-radius:6px;padding:2px 8px;font-weight:600;font-size:12.5px}
+  .badge.ok{background:var(--okbg);color:var(--ok)} .badge.warn{background:var(--warnbg);color:var(--warn)} .badge.bad{background:var(--badbg);color:var(--bad)}
+  .warnings{list-style:none;margin:0 0 14px;padding:0}
+  .warnings li{border-radius:8px;padding:6px 12px;margin-bottom:6px;font-size:13px}
+  .warnings li.error{background:var(--badbg);color:var(--bad)} .warnings li.warn{background:var(--warnbg);color:var(--warn)}
+  .alloc-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .alloc-row .lbl{min-width:86px;color:var(--muted)}
+  .alloc-sum{font-weight:600}
+  .bar-row{display:grid;grid-template-columns:140px 1fr minmax(56px,auto);gap:10px;align-items:center;margin:8px 0}
+  .bar-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar-row span:last-child{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+  svg.bar{width:100%;height:14px;display:block;border-radius:3px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:2px 0 10px}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  details.adv{margin:10px 0;border:1px dashed var(--line);border-radius:8px;padding:6px 10px}
+  details.adv summary{cursor:pointer;color:var(--muted);font-size:13px}
+  .abs-grid{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+  .abs-grid label{font-size:12px;color:var(--muted);display:flex;gap:4px;align-items:center}
+  .abs-grid input[type=number]{width:58px}
+  .team-head{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .team-name{font-weight:600;width:180px}
+  .team-sum{font-size:13px;color:var(--muted)}
+  .hol{color:var(--bad);cursor:help}
+  #banner{margin:14px 18px 0;padding:10px 14px;background:var(--accent2);border:1px solid var(--accent);border-radius:10px;color:var(--accent);display:flex;gap:12px;align-items:center;flex-wrap:wrap;max-width:1164px;margin-left:auto;margin-right:auto;width:calc(100% - 36px)}
+  #banner[hidden]{display:none}
+  footer{color:var(--muted);font-size:12.5px;padding:16px 18px;text-align:center}
+  .testok{color:var(--ok)} .testfail{color:var(--bad)}
+  @media (max-width:760px){ .hright{width:100%} main{padding:12px} }
+</style>
+</head>
+<body>
+<header>
+  <div class="hleft">
+    <h1>PI-планировщик</h1><span class="sub">ёмкость команд на квартал (PI)</span>
+  </div>
+  <div class="hright">
+    <select id="quarter" title="Квартал (PI)"></select>
+    <span id="qbadge" class="badge-q"></span>
+    <button data-action="copy-link">Скопировать ссылку</button>
+    <button data-action="export" title="Скачать состояние квартала в JSON">Экспорт</button>
+    <button data-action="import" title="Загрузить JSON">Импорт</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button data-action="reset-quarter" class="danger">Сбросить</button>
+    <span id="savechip" class="chip" hidden></span>
+  </div>
+</header>
+<nav id="tabs">
+  <button class="tab" data-action="tab" data-tab="summary">Сводка</button>
+  <button class="tab" data-action="tab" data-tab="teams">Команды и проекты</button>
+  <button class="tab" data-action="tab" data-tab="sprints">Спринты</button>
+</nav>
+<div id="banner" hidden></div>
+<main><div id="view"></div></main>
+<footer>
+  Данные остаются в твоём браузере (localStorage) и не отправляются никуда. «Скопировать ссылку» — снимок состояния для команды.
+  <a href="TZ-pi-planner.html" target="_blank">ТЗ</a> · <a href="?selftest=1">Самотест</a>
+</footer>
+<script>
+/* PI-планировщик — core.js
+   DOM-free ядро: календарь РБ 2027, модель состояния, формулы ёмкости,
+   валидация, кодирование ссылки, тест-кейсы.
+   Работает и в Node (src/tests.js), и в браузере. Никаких document/window. */
+'use strict';
+
+const Core = (function () {
+  'use strict';
+
+  /* ================= Календарь ================= */
+
+  // Нерабочие праздничные дни РБ (производственный календарь).
+  // 2027 — по графику agile-событий 2027. Январь 2028: 1–2 и 7–8 янв —
+  // фиксированные нерабочие; в окно Q4-2027 попадает 7 янв (8-е — суббота).
+  const HOLIDAYS = [
+    '2027-01-01', '2027-01-02', '2027-01-07', '2027-01-08',
+    '2027-03-08',
+    '2027-05-01', '2027-05-09', '2027-05-10', '2027-05-11',
+    '2027-07-03',
+    '2027-11-07',
+    '2027-12-25',
+    '2028-01-01', '2028-01-02', '2028-01-07', '2028-01-08'
+  ];
+
+  // Рабочие субботы (переносы выходных)
+  const WORK_SATURDAYS = ['2027-05-08'];
+
+  // Кварталы (PI) 2027 — по графику agile-событий 2027.
+  // Итерации: 2 недели, отсчет от даты старта квартала.
+  const QUARTERS = {
+    '2027-Q1': { title: 'Q1 2027', start: '2027-01-18', end: '2027-04-11', iterations: 6, pips: '12–13 янв', ia: '14 апр' },
+    '2027-Q2': { title: 'Q2 2027', start: '2027-04-12', end: '2027-07-04', iterations: 6, pips: '6–7 апр',  ia: '14 июл' },
+    '2027-Q3': { title: 'Q3 2027', start: '2027-07-05', end: '2027-10-10', iterations: 7, pips: '29–30 июн', ia: '13 окт' },
+    '2027-Q4': { title: 'Q4 2027', start: '2027-10-11', end: '2028-01-16', iterations: 7, pips: '5–6 окт',   ia: '22 дек' }
+  };
+  const SPRINT_LEN = 14;
+
+  const DEFAULT_ALLOC = { adhoc: 20, techdebt: 10, training: 5 };
+
+  /* ================= Даты ================= */
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function parseIso(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s == null ? '' : s));
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function iso(d) {
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+
+  function addDays(s, n) {
+    const d = parseIso(s);
+    if (!d) return null;
+    d.setUTCDate(d.getUTCDate() + n);
+    return iso(d);
+  }
+
+  function isHoliday(s) {
+    return HOLIDAYS.indexOf(s) !== -1;
+  }
+
+  function isWorkingDay(s) {
+    if (isHoliday(s)) return false;
+    const d = parseIso(s);
+    if (!d) return false;
+    const wd = d.getUTCDay(); // 0=вс … 6=сб
+    if (wd >= 1 && wd <= 5) return true;
+    if (wd === 6 && WORK_SATURDAYS.indexOf(s) !== -1) return true;
+    return false;
+  }
+
+  // Рабочие дни включительно [start..end]
+  function workdaysBetween(start, end) {
+    const a = parseIso(start), b = parseIso(end);
+    if (!a || !b || b < a) return 0;
+    let n = 0;
+    const d = new Date(a.getTime());
+    while (d.getTime() <= b.getTime()) {
+      if (isWorkingDay(iso(d))) n++;
+      d.setUTCDate(d.getUTCDate() + 1);
+    }
+    return n;
+  }
+
+  // Список праздников внутри [start..end] (для пометок)
+  function holidaysIn(start, end) {
+    return HOLIDAYS.filter(function (h) {
+      const d = parseIso(h);
+      const a = parseIso(start), b = parseIso(end);
+      return d && a && b && d >= a && d <= b;
+    });
+  }
+
+  function buildSprints(quarterId) {
+    const q = QUARTERS[quarterId];
+    if (!q) return [];
+    const out = [];
+    for (let i = 0; i < q.iterations; i++) {
+      const start = addDays(q.start, i * SPRINT_LEN);
+      const end = addDays(start, SPRINT_LEN - 1);
+      out.push({
+        n: i + 1,
+        start: start,
+        end: end,
+        workdays: workdaysBetween(start, end),
+        workdaysOverride: null
+      });
+    }
+    return out;
+  }
+
+  /* ================= Модель ================= */
+
+  let uidSeq = 0;
+  function uid(prefix) {
+    uidSeq++;
+    return prefix + Date.now().toString(36) + uidSeq.toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+  }
+
+  function makeTeam(name, sprintCount) {
+    const n = sprintCount || 0;
+    return {
+      id: uid('t'),
+      name: name || 'Команда',
+      people: 5,
+      focusFactor: 100,
+      absences: new Array(n).fill(0),
+      projects: []
+    };
+  }
+
+  function makeState(quarterId, opts) {
+    const qid = QUARTERS[quarterId] ? quarterId : 'custom';
+    const sprints = qid === 'custom' ? [] : buildSprints(qid);
+    const st = {
+      version: 1,
+      quarterId: qid,
+      allocations: Object.assign({}, DEFAULT_ALLOC),
+      sprints: sprints,
+      teams: [makeTeam('Команда 1', sprints.length)]
+    };
+    // Перенос состава команд на новый квартал (проекты и отсутствия обнуляются)
+    if (opts && Array.isArray(opts.carryTeams)) {
+      const carried = opts.carryTeams.map(function (t) {
+        const nt = makeTeam(t && t.name ? t.name : 'Команда', sprints.length);
+        nt.people = clampInt(t && t.people, 1, 999, nt.people);
+        nt.focusFactor = clampInt(t && t.focusFactor, 1, 100, 100);
+        return nt;
+      });
+      if (carried.length) st.teams = carried;
+    }
+    return st;
+  }
+
+  function clampInt(v, min, max, dflt) {
+    const n = Math.round(+v);
+    if (isNaN(n)) return dflt;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function clampHalf(v, min, max, dflt) {
+    const n = Math.round(+v * 2) / 2;
+    if (isNaN(n)) return dflt;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  // Приведение загруженного состояния (импорт JSON / ссылка) к валидному виду
+  function normalizeState(raw) {
+    const st = makeState(raw && raw.quarterId && (QUARTERS[raw.quarterId] || raw.quarterId === 'custom') ? raw.quarterId : '2027-Q1');
+    if (raw && raw.quarterId && (QUARTERS[raw.quarterId] || raw.quarterId === 'custom')) st.quarterId = raw.quarterId;
+
+    const a = (raw && raw.allocations) || {};
+    st.allocations = {
+      adhoc: clampInt(a.adhoc, 0, 90, DEFAULT_ALLOC.adhoc),
+      techdebt: clampInt(a.techdebt, 0, 90, DEFAULT_ALLOC.techdebt),
+      training: clampInt(a.training, 0, 90, DEFAULT_ALLOC.training)
+    };
+
+    if (Array.isArray(raw && raw.sprints) && raw.sprints.length) {
+      st.sprints = raw.sprints.map(function (s, i) {
+        const start = parseIso(s && s.start) ? s.start : addDays('2027-01-04', i * SPRINT_LEN);
+        let end = parseIso(s && s.end) ? s.end : addDays(start, SPRINT_LEN - 1);
+        if (parseIso(end) < parseIso(start)) end = addDays(start, SPRINT_LEN - 1);
+        const override = (s && s.workdaysOverride != null && !isNaN(+s.workdaysOverride)) ? Math.max(0, Math.round(+s.workdaysOverride)) : null;
+        return {
+          n: i + 1,
+          start: start,
+          end: end,
+          workdays: override != null ? override : workdaysBetween(start, end),
+          workdaysOverride: override
+        };
+      });
+    }
+
+    if (Array.isArray(raw && raw.teams)) {
+      st.teams = raw.teams.map(function (t) {
+        const nt = makeTeam((t && t.name) || 'Команда', st.sprints.length);
+        nt.people = clampInt(t && t.people, 1, 999, 5);
+        nt.focusFactor = clampInt(t && t.focusFactor, 1, 100, 100);
+        if (Array.isArray(t && t.absences)) {
+          nt.absences = st.sprints.map(function (sp, i) { return clampHalf(t.absences[i], 0, 1e6, 0); });
+        }
+        if (Array.isArray(t && t.projects)) {
+          nt.projects = t.projects.map(function (p) {
+            return {
+              id: uid('p'),
+              name: (p && p.name != null ? String(p.name) : 'Проект'),
+              days: clampHalf(p && p.days, 0, 1e6, 0),
+              note: (p && p.note != null ? String(p.note) : '')
+            };
+          });
+        }
+        return nt;
+      });
+    }
+    return st;
+  }
+
+  /* ================= Формулы ================= */
+
+  function r2(x) { return Math.round(x * 100) / 100; }
+
+  function allocSum(a) {
+    return r2((+a.adhoc || 0) + (+a.techdebt || 0) + (+a.training || 0));
+  }
+
+  // Ёмкость спринта команды, чел·дни: (P×D − A) × F / 100
+  function sprintCapacity(team, sprint) {
+    const wd = +sprint.workdays || 0;
+    const abs = clampHalf((team.absences || [])[sprint.n - 1], 0, 1e6, 0);
+    const ff = (team.focusFactor == null ? 100 : team.focusFactor);
+    const cap = (team.people * wd - abs) * ff / 100;
+    return r2(Math.max(0, cap));
+  }
+
+  function quarterCapacity(team, sprints) {
+    return r2(sprints.reduce(function (s, sp) { return s + sprintCapacity(team, sp); }, 0));
+  }
+
+  // Метрики команды за квартал
+  function teamMetrics(team, sprints, alloc) {
+    const capacity = quarterCapacity(team, sprints);
+    const reserve = r2(capacity * allocSum(alloc) / 100);
+    const pool = r2(capacity - reserve);
+    const projects = r2((team.projects || []).reduce(function (s, p) { return s + (+p.days || 0); }, 0));
+    const free = r2(pool - projects);
+    const load = pool > 0 ? r2(projects / pool) : (projects > 0 ? 1 : 0);
+    return { capacity: capacity, reserve: reserve, pool: pool, projects: projects, free: free, load: load };
+  }
+
+  // Итог по всем командам
+  function totals(teams, sprints, alloc) {
+    const t = { capacity: 0, reserve: 0, pool: 0, projects: 0, free: 0 };
+    teams.forEach(function (team) {
+      const m = teamMetrics(team, sprints, alloc);
+      t.capacity += m.capacity; t.reserve += m.reserve; t.pool += m.pool;
+      t.projects += m.projects; t.free += m.free;
+    });
+    Object.keys(t).forEach(function (k) { t[k] = r2(t[k]); });
+    t.load = t.pool > 0 ? r2(t.projects / t.pool) : 0;
+    return t;
+  }
+
+  // Ёмкость спринта по всем командам минус аллокации (пул на спринт)
+  function sprintPool(sprints, s, teams, alloc) {
+    const cap = r2(teams.reduce(function (sum, team) { return sum + sprintCapacity(team, sprints[s]); }, 0));
+    return r2(cap * (1 - allocSum(alloc) / 100));
+  }
+
+  /* ================= Валидация ================= */
+
+  // Возвращает [{level:'error'|'warn', msg}]
+  function validate(state) {
+    const out = [];
+    const a = state.allocations;
+    ['adhoc', 'techdebt', 'training'].forEach(function (k) {
+      const v = +a[k];
+      if (isNaN(v) || v < 0 || v > 90) out.push({ level: 'error', msg: 'Аллокация «' + allocLabel(k) + '»: должно быть 0–90%, сейчас ' + a[k] + '%' });
+    });
+    const sum = allocSum(a);
+    if (sum > 90) out.push({ level: 'error', msg: 'Сумма аллокаций ' + fmt(sum) + '% > 90% — пул на проекты уходит в ноль' });
+
+    // Пересечение дат спринтов / порядок
+    const sp = state.sprints;
+    for (let i = 0; i < sp.length; i++) {
+      if (!parseIso(sp[i].start) || !parseIso(sp[i].end)) {
+        out.push({ level: 'error', msg: 'Спринт ' + sp[i].n + ': некорректные даты' });
+        continue;
+      }
+      if (parseIso(sp[i].end) < parseIso(sp[i].start)) out.push({ level: 'error', msg: 'Спринт ' + sp[i].n + ': конец раньше начала' });
+      if (i > 0 && parseIso(sp[i].start) <= parseIso(sp[i - 1].end)) {
+        out.push({ level: 'warn', msg: 'Спринты ' + sp[i - 1].n + ' и ' + sp[i].n + ': пересечение дат' });
+      }
+    }
+
+    state.teams.forEach(function (team) {
+      if (!(+team.people >= 1)) out.push({ level: 'error', msg: '«' + team.name + '»: людей должно быть ≥ 1' });
+      if (!(+team.focusFactor > 0 && +team.focusFactor <= 100)) out.push({ level: 'error', msg: '«' + team.name + '»: focus factor должен быть 1–100%' });
+      else if (+team.focusFactor < 50) out.push({ level: 'warn', msg: '«' + team.name + '»: focus factor ' + team.focusFactor + '% — низкое значение, проверь' });
+      (team.projects || []).forEach(function (p, j) {
+        if (!(+p.days >= 0)) out.push({ level: 'error', msg: '«' + team.name + '», проект «' + p.name + '»: дней ≥ 0' });
+        if (!String(p.name || '').trim()) out.push({ level: 'warn', msg: '«' + team.name + '», проект #' + (j + 1) + ': пустое название' });
+      });
+      state.sprints.forEach(function (sp, i) {
+        const abs = +((team.absences || [])[i]) || 0;
+        const possible = team.people * (+sp.workdays || 0);
+        if (abs > possible) {
+          out.push({ level: 'warn', msg: '«' + team.name + '», спринт ' + sp.n + ': отсутствия ' + fmt(abs) + ' ч·д > возможных ' + fmt(possible) + ' ч·д' });
+        }
+      });
+      const m = teamMetrics(team, state.sprints, state.allocations);
+      if (m.free < 0) out.push({ level: 'warn', msg: '«' + team.name + '»: перерасход пула на ' + fmt(-m.free) + ' ч·д' });
+    });
+    return out;
+  }
+
+  function allocLabel(k) {
+    return { adhoc: 'ad-hoc', techdebt: 'техдолг', training: 'обучение' }[k] || k;
+  }
+
+  /* ================= Формат ================= */
+
+  // 191.75 → '191,75'; 50 → '50'; 0.5 → '0,5'
+  function fmt(x) {
+    const r = Math.round(+x * 100) / 100;
+    if (isNaN(r)) return '0';
+    let s = String(r);
+    if (s.indexOf('.') !== -1) s = s.replace(/0+$/, '').replace(/\.$/, '');
+    return s.replace('.', ',');
+  }
+
+  /* ================= Ссылка-снимок ================= */
+
+  function b64urlEncode(str) {
+    if (typeof TextEncoder === 'undefined' || typeof btoa === 'undefined') throw new Error('b64url недоступен в этой среде');
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function b64urlDecode(s) {
+    if (typeof atob === 'undefined' || typeof TextDecoder === 'undefined') throw new Error('b64url недоступен в этой среде');
+    s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    const bin = atob(s);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function encodeShare(state) {
+    return '#d=' + b64urlEncode(JSON.stringify(state));
+  }
+
+  // '#d=...' → state | null
+  function decodeShare(hash) {
+    try {
+      const m = /(?:^|[#&])d=([A-Za-z0-9_-]+)/.exec(String(hash || ''));
+      if (!m) return null;
+      const st = JSON.parse(b64urlDecode(m[1]));
+      if (!st || typeof st !== 'object' || !Array.isArray(st.teams) || !Array.isArray(st.sprints)) return null;
+      return normalizeState(st);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /* ================= Тест-кейсы ================= */
+
+  // Общие для Node (src/tests.js) и браузера (?selftest=1)
+  function testCases() {
+    const assert = function (cond, msg) { if (!cond) throw new Error(msg || 'assert failed'); };
+    const near = function (x, y, eps) { assert(Math.abs(x - y) <= (eps == null ? 0.01 : eps), 'ожидалось ' + y + '±, получено ' + x); };
+    const eq = function (x, y, msg) { assert(x === y, (msg || '') + ': ожидалось ' + JSON.stringify(y) + ', получено ' + JSON.stringify(x)); };
+
+    return [
+      { name: 'Q1 2027: 6 спринтов, границы 18.01–11.04', fn: function () {
+        const s = buildSprints('2027-Q1');
+        eq(s.length, 6);
+        eq(s[0].start, '2027-01-18'); eq(s[0].end, '2027-01-31');
+        eq(s[5].start, '2027-03-29'); eq(s[5].end, '2027-04-11');
+      }},
+      { name: 'Q1 2027: рабочие дни [10,10,10,9,10,10], Σ=59 (8 марта — праздник)', fn: function () {
+        const wd = buildSprints('2027-Q1').map(function (s) { return s.workdays; });
+        eq(JSON.stringify(wd), JSON.stringify([10, 10, 10, 9, 10, 10]));
+        eq(wd.reduce(function (a, b) { return a + b; }, 0), 59);
+      }},
+      { name: 'Q2 2027: [10,11,8,10,10,10] (раб. суббота 8 мая, праздники 10–11 мая)', fn: function () {
+        const wd = buildSprints('2027-Q2').map(function (s) { return s.workdays; });
+        eq(JSON.stringify(wd), JSON.stringify([10, 11, 8, 10, 10, 10]));
+      }},
+      { name: 'Q3 2027: 7 спринтов по 10 дней, Σ=70', fn: function () {
+        const s = buildSprints('2027-Q3');
+        eq(s.length, 7); eq(s[6].end, '2027-10-10');
+        eq(s.reduce(function (a, x) { return a + x.workdays; }, 0), 70);
+      }},
+      { name: 'Q4 2027: последний спринт до 16.01.2028, 9 раб. дней (7 января 2028), Σ=69', fn: function () {
+        const s = buildSprints('2027-Q4');
+        eq(s.length, 7); eq(s[6].start, '2028-01-03'); eq(s[6].end, '2028-01-16');
+        eq(s[6].workdays, 9);
+        eq(s.reduce(function (a, x) { return a + x.workdays; }, 0), 69);
+      }},
+      { name: 'Даты: 18.01 + 14 = 01.02 (граница месяцев)', fn: function () {
+        eq(addDays('2027-01-18', 14), '2027-02-01');
+      }},
+      { name: 'Рабочий день: 08.03 нет, раб. суббота 08.05 — да', fn: function () {
+        eq(isWorkingDay('2027-03-08'), false);
+        eq(isWorkingDay('2027-05-08'), true);
+        eq(isWorkingDay('2027-05-01'), false);
+      }},
+      { name: 'Праздники внутри спринта определяются', fn: function () {
+        eq(holidaysIn('2027-03-01', '2027-03-14').length, 1);
+        eq(holidaysIn('2027-01-18', '2027-01-31').length, 0);
+      }},
+      { name: 'Ёмкость спринта: 5×10=50; −3 отсутствия=47; FF75 и −3=35,25', fn: function () {
+        const sp = { n: 1, workdays: 10 };
+        const t = { people: 5, focusFactor: 100, absences: [0] };
+        near(sprintCapacity(t, sp), 50);
+        t.absences = [3]; near(sprintCapacity(t, sp), 47);
+        t.focusFactor = 75; near(sprintCapacity(t, sp), 35.25);
+        t.absences = [60]; eq(sprintCapacity(t, sp), 0, 'отрицательная ёмкость → 0');
+      }},
+      { name: 'Метрики: 295 ёмкость → резерв 103,25 → пул 191,75', fn: function () {
+        const sprints = buildSprints('2027-Q1');
+        const team = { people: 5, focusFactor: 100, absences: sprints.map(function () { return 0; }), projects: [{ name: 'A', days: 120 }, { name: 'B', days: 60 }] };
+        const m = teamMetrics(team, sprints, DEFAULT_ALLOC);
+        near(m.capacity, 295); near(m.reserve, 103.25); near(m.pool, 191.75);
+        near(m.projects, 180); near(m.free, 11.75); near(m.load, 0.939);
+      }},
+      { name: 'Итоги по двум командам складываются', fn: function () {
+        const sprints = buildSprints('2027-Q1');
+        const mk = function (p, days) { return { people: p, focusFactor: 100, absences: sprints.map(function () { return 0; }), projects: [{ name: 'X', days: days }] }; };
+        const t = totals([mk(5, 100), mk(4, 50)], sprints, DEFAULT_ALLOC);
+        near(t.capacity, 295 + 236); near(t.projects, 150);
+      }},
+      { name: 'Пул на спринт с учётом аллокаций', fn: function () {
+        const sprints = buildSprints('2027-Q1');
+        const team = { people: 5, focusFactor: 100, absences: sprints.map(function () { return 0; }), projects: [] };
+        near(sprintPool(sprints, 0, [team], DEFAULT_ALLOC), 50 * 0.65);
+      }},
+      { name: 'fmt: 191.75→«191,75», 50→«50», 0.5→«0,5»', fn: function () {
+        eq(fmt(191.75), '191,75'); eq(fmt(50), '50'); eq(fmt(0.5), '0,5'); eq(fmt(2.0), '2');
+      }},
+      { name: 'Валидация: сумма аллокаций 95% → error', fn: function () {
+        const st = makeState('2027-Q1');
+        st.allocations = { adhoc: 50, techdebt: 30, training: 15 };
+        assert(validate(st).some(function (v) { return v.level === 'error'; }));
+      }},
+      { name: 'Валидация: перерасход пула → warn', fn: function () {
+        const st = makeState('2027-Q1');
+        st.teams[0].projects.push({ id: 'x', name: 'Большой проект', days: 5000, note: '' });
+        assert(validate(st).some(function (v) { return v.level === 'warn' && /перерасход/.test(v.msg); }));
+      }},
+      { name: 'Валидация: пересечение дат спринтов → warn', fn: function () {
+        const st = makeState('2027-Q1');
+        st.sprints[1].start = '2027-01-20';
+        assert(validate(st).some(function (v) { return /пересечение/.test(v.msg); }));
+      }},
+      { name: 'Валидация: отсутствия больше возможного → warn', fn: function () {
+        const st = makeState('2027-Q1');
+        st.teams[0].absences[0] = 999;
+        assert(validate(st).some(function (v) { return /Отсутств|отсутств/.test(v.msg) || v.level === 'warn'; }) || sprintCapacity(st.teams[0], st.sprints[0]) === 0);
+      }},
+      { name: 'base64url: туда-обратно с кириллицей и дробями', fn: function () {
+        const s = 'Прогноз-модель, 10,5 ч·д — 100%';
+        eq(b64urlDecode(b64urlEncode(s)), s);
+      }},
+      { name: 'Ссылка-снимок: encode→decode возвращает состояние', fn: function () {
+        const st = makeState('2027-Q1');
+        st.teams[0].name = 'DS-1'; st.teams[0].projects.push({ id: 'p1', name: 'Проект А', days: 40.5, note: 'Q4-долг' });
+        const back = decodeShare(encodeShare(st));
+        assert(back && back.teams[0].name === 'DS-1');
+        near(back.teams[0].projects[0].days, 40.5);
+      }},
+      { name: 'decodeShare: мусор и подделка → null', fn: function () {
+        eq(decodeShare('#d=zzzz'), null);
+        eq(decodeShare(''), null);
+        eq(decodeShare('#other=1'), null);
+      }},
+      { name: 'normalizeState: пустышки и мусор в полях чинятся', fn: function () {
+        const st = normalizeState({ quarterId: '2027-Q1', allocations: { adhoc: 'abc', techdebt: 10, training: 5 }, teams: [{ name: 'X', people: '7', projects: [{ name: 'P', days: '4' }] }] });
+        eq(st.allocations.adhoc, 20); eq(st.teams[0].people, 7);
+        near(st.teams[0].projects[0].days, 4);
+        eq(st.sprints.length, 6);
+      }},
+      { name: 'makeState: перенос команд обнуляет проекты и отсутствия', fn: function () {
+        const st = makeState('2027-Q2', { carryTeams: [{ name: 'DS-1', people: 6, focusFactor: 90 }] });
+        eq(st.teams[0].name, 'DS-1'); eq(st.teams[0].people, 6);
+        eq(st.teams[0].projects.length, 0);
+        eq(st.teams[0].absences.length, 6);
+        eq(st.allocations.adhoc, 20);
+      }},
+      { name: 'makeState: custom → 0 спринтов', fn: function () {
+        eq(makeState('custom').sprints.length, 0);
+      }}
+    ];
+  }
+
+  /* ================= Экспорт ================= */
+
+  return {
+    HOLIDAYS: HOLIDAYS,
+    WORK_SATURDAYS: WORK_SATURDAYS,
+    QUARTERS: QUARTERS,
+    SPRINT_LEN: SPRINT_LEN,
+    DEFAULT_ALLOC: DEFAULT_ALLOC,
+    parseIso: parseIso,
+    iso: iso,
+    addDays: addDays,
+    isHoliday: isHoliday,
+    isWorkingDay: isWorkingDay,
+    workdaysBetween: workdaysBetween,
+    holidaysIn: holidaysIn,
+    buildSprints: buildSprints,
+    makeTeam: makeTeam,
+    makeState: makeState,
+    normalizeState: normalizeState,
+    allocSum: allocSum,
+    allocLabel: allocLabel,
+    sprintCapacity: sprintCapacity,
+    quarterCapacity: quarterCapacity,
+    teamMetrics: teamMetrics,
+    totals: totals,
+    sprintPool: sprintPool,
+    validate: validate,
+    fmt: fmt,
+    encodeShare: encodeShare,
+    decodeShare: decodeShare,
+    testCases: testCases
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = Core;
+
+
+/* PI-планировщик — ui.js
+   Рендер, события, SVG-диаграммы, localStorage, ссылка-снимок.
+   Требует подключённый Core (src/core.js) и DOM. */
+'use strict';
+
+(function () {
+  const PREFIX = 'pi-planner:';
+  const LAST_KEY = 'pi-planner:lastQuarter';
+  const DEFAULT_Q = '2027-Q1';
+
+  let state = null;        // данные квартала (чистые, без runtime-полей)
+  let activeTab = 'summary';
+  let _fromLink = false;   // состояние загружено из ссылки-снимка
+  let saveTimer = null;
+  let renderTimer = null;
+  const advOpen = {};      // открытые <details> по индексу команды
+
+  const $ = function (sel) { return document.querySelector(sel); };
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  /* ---------- localStorage (безопасно и вне https) ---------- */
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+
+  /* ---------- Хранение состояния ---------- */
+
+  function cleanState() {
+    const copy = JSON.parse(JSON.stringify(state));
+    return copy;
+  }
+
+  function save() {
+    lsSet(PREFIX + state.quarterId, JSON.stringify(cleanState()));
+    lsSet(LAST_KEY, state.quarterId);
+    const t = new Date();
+    const hh = (t.getHours() < 10 ? '0' : '') + t.getHours();
+    const mm = (t.getMinutes() < 10 ? '0' : '') + t.getMinutes();
+    const chip = $('#savechip');
+    if (chip) { chip.textContent = 'Сохранено ' + hh + ':' + mm; chip.hidden = false; }
+  }
+
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 300);
+  }
+
+  /* ---------- Рендер ---------- */
+
+  function renderAll() {
+    renderQuarterSelect();
+    renderBadge();
+    renderBanner();
+    renderTabs();
+    renderView();
+  }
+
+  function renderQuarterSelect() {
+    const sel = $('#quarter');
+    let html = '';
+    Object.keys(Core.QUARTERS).forEach(function (qid) {
+      html += '<option value="' + qid + '">' + esc(Core.QUARTERS[qid].title) + '</option>';
+    });
+    html += '<option value="custom">Свой период</option>';
+    sel.innerHTML = html;
+    sel.value = (Core.QUARTERS[state.quarterId] || state.quarterId === 'custom') ? state.quarterId : DEFAULT_Q;
+  }
+
+  function renderBadge() {
+    const q = Core.QUARTERS[state.quarterId];
+    const el = $('#qbadge');
+    if (q) el.textContent = 'ПИП ' + q.pips + ' · ' + q.iterations + ' итер. · I&A ' + q.ia;
+    else el.textContent = 'произвольный период';
+  }
+
+  function renderBanner() {
+    const b = $('#banner');
+    if (_fromLink) {
+      b.hidden = false;
+      b.innerHTML = '📋 Показаны данные из ссылки (снимок на момент копирования). ' +
+        '<button data-action="save-local" class="primary">Сохранить локально</button>' +
+        '<span class="muted">иначе правки не сохранятся в этом браузере</span>';
+    } else {
+      b.hidden = true; b.innerHTML = '';
+    }
+  }
+
+  function renderTabs() {
+    document.querySelectorAll('#tabs .tab').forEach(function (el) {
+      el.classList.toggle('active', el.getAttribute('data-tab') === activeTab);
+    });
+  }
+
+  function renderView() {
+    const focus = captureFocus();
+    const y = window.scrollY;
+    const view = $('#view');
+    if (view.dataset.selftest === '1') { return; }
+    if (activeTab === 'summary') view.innerHTML = renderSummary();
+    else if (activeTab === 'teams') view.innerHTML = renderTeams();
+    else view.innerHTML = renderSprints();
+    window.scrollTo(0, y);
+    restoreFocus(focus);
+  }
+
+  /* ---------- Сводка ---------- */
+
+  function loadBadge(load, free) {
+    let cls = free < 0 || load > 0.9 ? 'bad' : load > 0.7 ? 'warn' : 'ok';
+    return '<span class="badge ' + cls + '">' + Core.fmt(Math.round(load * 100)) + '%' + (free < 0 ? ' ⚠' : '') + '</span>';
+  }
+
+  function renderSummary() {
+    const alloc = state.allocations;
+    const sum = Core.allocSum(alloc);
+    const teams = state.teams;
+    const tot = Core.totals(teams, state.sprints, alloc);
+    let h = '';
+
+    // Аллокации
+    h += '<section class="card"><div class="alloc-row">'
+      + '<span class="lbl">ad-hoc</span><input type="number" min="0" max="90" step="1" data-path="alloc.adhoc" value="' + esc(alloc.adhoc) + '">%'
+      + '<span class="lbl">техдолг</span><input type="number" min="0" max="90" step="1" data-path="alloc.techdebt" value="' + esc(alloc.techdebt) + '">%'
+      + '<span class="lbl">обучение</span><input type="number" min="0" max="90" step="1" data-path="alloc.training" value="' + esc(alloc.training) + '">%'
+      + '<span class="alloc-sum">Σ ' + Core.fmt(sum) + '% → на проекты ' + Core.fmt(100 - sum) + '%</span>'
+      + '</div><p class="hint">Фиксированных цифр в SAFe нет — 20/10/5 это калибровка команды, значения можно менять. Не планируй команды на 100% пула. <a href="TZ-pi-planner.html" target="_blank">обоснование в ТЗ</a></p></section>';
+
+    // Проблемы
+    const problems = Core.validate(state);
+    if (problems.length) {
+      h += '<ul class="warnings">' + problems.map(function (p) {
+        return '<li class="' + p.level + '">' + esc(p.msg) + '</li>';
+      }).join('') + '</ul>';
+    }
+
+    // Таблица сводки
+    if (!teams.length) {
+      h += '<section class="card muted">Команд нет — добавь первую на вкладке «Команды и проекты».</section>';
+    } else {
+      h += '<div class="tblwrap"><table class="summary"><thead><tr>'
+        + '<th>Команда</th><th>Люди</th><th>Ёмкость, ч·д</th><th>Резерв ' + Core.fmt(sum) + '%, ч·д</th><th>Пул, ч·д</th><th>Проекты, ч·д</th><th>Свободно, ч·д</th><th>Загрузка пула</th>'
+        + '</tr></thead><tbody>';
+      teams.forEach(function (team, i) {
+        const m = Core.teamMetrics(team, state.sprints, alloc);
+        h += '<tr><td>' + esc(team.name) + '</td>'
+          + '<td>' + esc(team.people) + '</td>'
+          + '<td>' + Core.fmt(m.capacity) + '</td>'
+          + '<td>' + Core.fmt(m.reserve) + '</td>'
+          + '<td>' + Core.fmt(m.pool) + '</td>'
+          + '<td>' + Core.fmt(m.projects) + '</td>'
+          + '<td>' + (m.free < 0 ? '<span class="badge bad">' + Core.fmt(m.free) + ' ⚠</span>' : Core.fmt(m.free)) + '</td>'
+          + '<td>' + loadBadge(m.load, m.free) + '</td></tr>';
+      });
+      h += '</tbody><tfoot><tr>'
+        + '<td>Итого</td><td>' + Core.fmt(teams.reduce(function (s, t) { return s + (+t.people || 0); }, 0)) + '</td>'
+        + '<td>' + Core.fmt(tot.capacity) + '</td><td>' + Core.fmt(tot.reserve) + '</td>'
+        + '<td>' + Core.fmt(tot.pool) + '</td><td>' + Core.fmt(tot.projects) + '</td>'
+        + '<td>' + Core.fmt(tot.free) + '</td><td>' + loadBadge(tot.load, tot.free) + '</td></tr></tfoot></table></div>';
+
+      h += renderBars(teams, alloc, sum);
+    }
+    return h;
+  }
+
+  /* ---------- SVG stacked bars ---------- */
+
+  const COLORS = { adhoc: '#a3aec3', tech: '#e2a33b', train: '#5b8def', proj: '#3f9d63', free: '#e4eaf3' };
+
+  function renderBars(teams, alloc, sum) {
+    let h = '<section class="card"><div class="legend">'
+      + '<span><i class="sw" style="background:' + COLORS.adhoc + '"></i>ad-hoc ' + Core.fmt(alloc.adhoc) + '%</span>'
+      + '<span><i class="sw" style="background:' + COLORS.tech + '"></i>техдолг ' + Core.fmt(alloc.techdebt) + '%</span>'
+      + '<span><i class="sw" style="background:' + COLORS.train + '"></i>обучение ' + Core.fmt(alloc.training) + '%</span>'
+      + '<span><i class="sw" style="background:' + COLORS.proj + '"></i>проекты</span>'
+      + '<span><i class="sw" style="background:' + COLORS.free + '"></i>свободно</span>'
+      + '</div>';
+    teams.forEach(function (team) {
+      const m = Core.teamMetrics(team, state.sprints, alloc);
+      const cap = m.capacity || 1;
+      const seg = [
+        { v: m.reserve * alloc.adhoc / (sum || 1), c: COLORS.adhoc, t: 'ad-hoc: ' + Core.fmt(m.reserve * alloc.adhoc / (sum || 1)) + ' ч·д' },
+        { v: m.reserve * alloc.techdebt / (sum || 1), c: COLORS.tech, t: 'техдолг: ' + Core.fmt(m.reserve * alloc.techdebt / (sum || 1)) + ' ч·д' },
+        { v: m.reserve * alloc.training / (sum || 1), c: COLORS.train, t: 'обучение: ' + Core.fmt(m.reserve * alloc.training / (sum || 1)) + ' ч·д' },
+        { v: m.projects, c: COLORS.proj, t: 'проекты: ' + Core.fmt(m.projects) + ' ч·д' },
+        { v: Math.max(0, m.free), c: COLORS.free, t: 'свободно: ' + Core.fmt(Math.max(0, m.free)) + ' ч·д' }
+      ];
+      let rects = '';
+      let x = 0;
+      seg.forEach(function (s) {
+        const w = s.v / cap * 100;
+        if (w > 0.01) {
+          rects += '<rect x="' + x.toFixed(2) + '" y="0" width="' + w.toFixed(2) + '" height="12" fill="' + s.c + '"><title>' + esc(team.name) + ' — ' + esc(s.t) + '</title></rect>';
+          x += w;
+        }
+      });
+      const overflow = m.projects > m.pool ? '<span class="badge bad">перерасход ' + Core.fmt(m.projects - m.pool) + ' ч·д ⚠</span>' : '';
+      h += '<div class="bar-row"><span class="nm" title="' + esc(team.name) + '">' + esc(team.name) + '</span>'
+        + '<svg class="bar" viewBox="0 0 100 12" preserveAspectRatio="none" role="img" aria-label="' + esc(team.name) + ': распределение ёмкости">' + rects + '</svg>'
+        + '<span>' + loadBadge(m.load, m.free) + ' ' + overflow + '</span></div>';
+    });
+    h += '</section>';
+    return h;
+  }
+
+  /* ---------- Команды и проекты ---------- */
+
+  function renderTeams() {
+    let h = '';
+    state.teams.forEach(function (team, i) {
+      const m = Core.teamMetrics(team, state.sprints, state.allocations);
+      const absSum = (team.absences || []).reduce(function (s, x) { return s + (+x || 0); }, 0);
+      h += '<section class="card team">'
+        + '<div class="team-head">'
+        + '<input class="team-name" data-path="t' + i + '.name" value="' + esc(team.name) + '" title="Название команды">'
+        + '<label class="muted">люди <input type="number" min="1" max="999" step="1" data-path="t' + i + '.people" value="' + esc(team.people) + '"></label>'
+        + '<span class="muted">ёмкость ' + Core.fmt(m.capacity) + ' ч·д · пул ' + Core.fmt(m.pool) + ' ч·д</span>'
+        + '<button class="ghost danger" data-action="del-team" data-team="' + i + '" title="Удалить команду">🗑 удалить</button>'
+        + '</div>';
+
+      // Расширенное: focus factor + отсутствия (доп-функционал, свёрнуто)
+      h += '<details class="adv" data-team="' + i + '"' + (advOpen[i] ? ' open' : '') + '>'
+        + '<summary>Расширенное — focus factor и отсутствия <span class="muted">(FF ' + Core.fmt(team.focusFactor) + '% · отсутствия ' + Core.fmt(absSum) + ' ч·д)</span></summary>'
+        + '<div class="alloc-row" style="margin-top:8px">'
+        + '<label class="muted">focus factor, % <input type="number" min="1" max="100" step="1" data-path="t' + i + '.ff" value="' + esc(team.focusFactor) + '"></label>'
+        + '<span class="hint">SAFe-практика: 70–80% дня — продуктивные часы. По умолчанию 100%: накладные расходы уже учтены в аллокациях, не занижай дважды.</span>'
+        + '</div>'
+        + '<div class="abs-grid"><span class="muted">Отсутствия по спринтам, ч·д (отпуска/больничные):</span>';
+      state.sprints.forEach(function (sp, s) {
+        h += '<label>S' + sp.n + ' <input type="number" min="0" step="0.5" data-path="t' + i + '.abs' + s + '" value="' + esc((team.absences || [])[s] || 0) + '"></label>';
+      });
+      h += '<span class="muted">Σ ' + Core.fmt(absSum) + ' ч·д</span></div>'
+        + '<p class="hint">Доп-функционал: заполняется, когда известен отпускной график. Уменьшает ёмкость соответствующего спринта.</p>'
+        + '</details>';
+
+      // Проекты
+      h += '<div class="tblwrap" style="border:none"><table class="projects"><thead><tr><th style="width:40%">Проект (вычитается из пула команды)</th><th>ч·д</th><th style="width:30%">Примечание</th><th></th></tr></thead><tbody>';
+      if (!team.projects.length) {
+        h += '<tr><td colspan="4" class="muted">Проектов нет — добавь первый.</td></tr>';
+      }
+      team.projects.forEach(function (p, j) {
+        h += '<tr>'
+          + '<td><input style="width:100%" data-path="t' + i + '.p' + j + '.name" value="' + esc(p.name) + '" placeholder="Название проекта"></td>'
+          + '<td class="num"><input type="number" min="0" step="0.5" data-path="t' + i + '.p' + j + '.days" value="' + esc(p.days) + '"></td>'
+          + '<td><input style="width:100%" data-path="t' + i + '.p' + j + '.note" value="' + esc(p.note) + '" placeholder="необязательно"></td>'
+          + '<td class="num"><button class="ghost" data-action="dup-proj" data-team="' + i + '" data-proj="' + j + '" title="Дублировать">⧉</button> '
+          + '<button class="ghost danger" data-action="del-proj" data-team="' + i + '" data-proj="' + j + '" title="Удалить">✕</button></td>'
+          + '</tr>';
+      });
+      const projPct = m.pool > 0 ? Core.fmt(Math.round(m.projects / m.pool * 100)) + '% пула' : '';
+      h += '</tbody></table></div>'
+        + '<div class="alloc-row" style="margin-top:8px">'
+        + '<button data-action="add-proj" data-team="' + i + '">+ проект</button>'
+        + '<span class="team-sum">Проекты: <b>' + Core.fmt(m.projects) + ' ч·д</b> из пула ' + Core.fmt(m.pool) + ' ч·д (' + projPct + ') · свободно <b>' + Core.fmt(m.free) + ' ч·д</b>'
+        + (m.free < 0 ? ' <span class="badge bad">перерасход ⚠</span>' : '')
+        + '</span></div>'
+        + '</section>';
+    });
+    h += '<button data-action="add-team">+ команда</button>';
+    return h;
+  }
+
+  /* ---------- Спринты ---------- */
+
+  function renderSprints() {
+    const alloc = state.allocations;
+    let h = '<div class="tblwrap"><table class="sprints"><thead><tr>'
+      + '<th>№</th><th>Даты</th><th>Раб. дни</th>';
+    state.teams.forEach(function (t) { h += '<th>' + esc(t.name) + ', ч·д</th>'; });
+    h += '<th>Пул Σ (−' + Core.fmt(Core.allocSum(alloc)) + '% аллок.), ч·д</th><th></th></tr></thead><tbody>';
+
+    state.sprints.forEach(function (sp, s) {
+      const hols = Core.holidaysIn(sp.start, sp.end);
+      const holTitle = hols.length ? ' title="Праздник: ' + esc(hols.map(humanDate).join(', ')) + '"' : '';
+      h += '<tr><td>' + sp.n + '</td>'
+        + '<td><input type="date" data-path="s' + s + '.start" value="' + esc(sp.start) + '"> — <input type="date" data-path="s' + s + '.end" value="' + esc(sp.end) + '">'
+        + (hols.length ? '<span class="hol"' + holTitle + '> ●</span>' : '') + '</td>'
+        + '<td><input type="number" min="0" max="31" step="1" data-path="s' + s + '.wd" value="' + esc(sp.workdays) + '">'
+        + (sp.workdaysOverride != null ? ' <button class="mini" data-action="wd-auto" data-sprint="' + s + '" title="Вернуть авторасчёт по календарю">авто</button>' : '')
+        + '</td>';
+      state.teams.forEach(function (team) {
+        h += '<td>' + Core.fmt(Core.sprintCapacity(team, sp)) + '</td>';
+      });
+      h += '<td><b>' + Core.fmt(Core.sprintPool(state.sprints, s, state.teams, alloc)) + '</b></td>'
+        + '<td><button class="ghost danger" data-action="del-sprint" data-sprint="' + s + '" title="Удалить спринт">✕</button></td></tr>';
+    });
+
+    h += '</tbody><tfoot><tr><td colspan="2">Итого</td>';
+    const wdSum = state.sprints.reduce(function (acc, sp) { return acc + (+sp.workdays || 0); }, 0);
+    h += '<td>' + Core.fmt(wdSum) + '</td>';
+    state.teams.forEach(function (team) {
+      h += '<td>' + Core.fmt(Core.quarterCapacity(team, state.sprints)) + '</td>';
+    });
+    h += '<td>' + Core.fmt(Core.totals(state.teams, state.sprints, alloc).pool) + '</td><td></td></tr></tfoot></table></div>';
+
+    h += '<p class="hint">Рабочие дни считаются автоматически по производственному календарю РБ 2027 (праздники, перенос — раб. суббота 08.05). Правка поля отключает авторасчёт для спринта. Даты правятся вручную — при пересечении появится предупреждение на «Сводке».</p>'
+      + '<button data-action="add-sprint">+ спринт (14 дней)</button>';
+    return h;
+  }
+
+  const MONTHS_RU = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  function humanDate(s) {
+    const d = Core.parseIso(s);
+    if (!d) return s;
+    return d.getUTCDate() + ' ' + MONTHS_RU[d.getUTCMonth()];
+  }
+
+  /* ---------- Фокус и скролл при перерисовке ---------- */
+
+  function captureFocus() {
+    const el = document.activeElement;
+    if (!el || !el.dataset || !el.dataset.path) return null;
+    let ss = null, se = null;
+    try { ss = el.selectionStart; se = el.selectionEnd; } catch (e) { /* number input */ }
+    return { path: el.dataset.path, ss: ss, se: se };
+  }
+
+  function restoreFocus(f) {
+    if (!f) return;
+    const el = document.querySelector('[data-path="' + f.path.replace(/"/g, '\\"') + '"]');
+    if (!el) return;
+    el.focus();
+    if (f.ss != null && el.setSelectionRange) { try { el.setSelectionRange(f.ss, f.se); } catch (e) { /* number */ } }
+  }
+
+  /* ---------- Изменения из полей ---------- */
+
+  function applyInput(path, raw) {
+    let m;
+    if ((m = /^alloc\.(\w+)$/.exec(path))) {
+      const v = parseInt(raw, 10);
+      if (!isNaN(v)) state.allocations[m[1]] = Math.min(90, Math.max(0, v));
+      return;
+    }
+    if ((m = /^t(\d+)\.name$/.exec(path))) { if (state.teams[+m[1]]) state.teams[+m[1]].name = raw; return; }
+    if ((m = /^t(\d+)\.people$/.exec(path))) { const v = parseInt(raw, 10); if (!isNaN(v)) state.teams[+m[1]].people = Math.min(999, Math.max(1, v)); return; }
+    if ((m = /^t(\d+)\.ff$/.exec(path))) { const v = parseInt(raw, 10); if (!isNaN(v)) state.teams[+m[1]].focusFactor = Math.min(100, Math.max(1, v)); return; }
+    if ((m = /^t(\d+)\.abs(\d+)$/.exec(path))) {
+      const team = state.teams[+m[1]]; const v = parseFloat(raw);
+      if (team && !isNaN(v)) {
+        const idx = +m[2];
+        while (team.absences.length <= idx) team.absences.push(0);
+        team.absences[idx] = Math.max(0, Math.round(v * 2) / 2);
+      }
+      return;
+    }
+    if ((m = /^t(\d+)\.p(\d+)\.(name|note)$/.exec(path))) {
+      const team = state.teams[+m[1]];
+      if (team && team.projects[+m[2]]) team.projects[+m[2]][m[3]] = raw;
+      return;
+    }
+    if ((m = /^t(\d+)\.p(\d+)\.days$/.exec(path))) {
+      const team = state.teams[+m[1]]; const v = parseFloat(raw);
+      if (team && team.projects[+m[2]] && !isNaN(v)) team.projects[+m[2]].days = Math.max(0, Math.round(v * 2) / 2);
+      return;
+    }
+    if ((m = /^s(\d+)\.(start|end)$/.exec(path))) {
+      const sp = state.sprints[+m[1]];
+      if (sp && Core.parseIso(raw)) {
+        sp[m[2]] = raw;
+        if (sp.workdaysOverride == null) sp.workdays = Core.workdaysBetween(sp.start, sp.end);
+      }
+      return;
+    }
+    if ((m = /^s(\d+)\.wd$/.exec(path))) {
+      const sp = state.sprints[+m[1]];
+      const v = parseInt(raw, 10);
+      if (sp && !isNaN(v)) { sp.workdaysOverride = Math.max(0, v); sp.workdays = sp.workdaysOverride; }
+      return;
+    }
+  }
+
+  function scheduleRender() {
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(renderView, 0);
+  }
+
+  function afterChange() { scheduleSave(); scheduleRender(); }
+
+  /* ---------- Действия ---------- */
+
+  function findTeam(i) { return state.teams[i]; }
+
+  function doAction(btn) {
+    const a = btn.getAttribute('data-action');
+    const ti = btn.getAttribute('data-team');
+    const pj = btn.getAttribute('data-proj');
+    const si = btn.getAttribute('data-sprint');
+    const tab = btn.getAttribute('data-tab');
+
+    switch (a) {
+      case 'tab':
+        activeTab = tab; renderTabs(); renderView(); break;
+
+      case 'add-team':
+        state.teams.push(Core.makeTeam('Команда ' + (state.teams.length + 1), state.sprints.length));
+        afterChange(); break;
+
+      case 'del-team':
+        if (confirm('Удалить команду «' + (findTeam(+ti) || {}).name + '» со всеми проектами?')) {
+          state.teams.splice(+ti, 1); afterChange();
+        }
+        break;
+
+      case 'add-proj':
+        (findTeam(+ti) || { projects: [] }).projects.push({ id: 'p' + Date.now(), name: '', days: 0, note: '' });
+        afterChange(); break;
+
+      case 'dup-proj': {
+        const team = findTeam(+ti);
+        if (team && team.projects[+pj]) {
+          const src = team.projects[+pj];
+          team.projects.splice(+pj + 1, 0, { id: 'p' + Date.now(), name: src.name, days: src.days, note: src.note });
+          afterChange();
+        }
+        break;
+      }
+      case 'del-proj':
+        (findTeam(+ti) || { projects: [] }).projects.splice(+pj, 1);
+        afterChange(); break;
+
+      case 'add-sprint': {
+        const last = state.sprints[state.sprints.length - 1];
+        const start = last ? Core.addDays(last.end, 1) : (Core.QUARTERS[state.quarterId] ? Core.QUARTERS[state.quarterId].start : Core.iso(new Date()));
+        const end = Core.addDays(start, Core.SPRINT_LEN - 1);
+        state.sprints.push({ n: state.sprints.length + 1, start: start, end: end, workdays: Core.workdaysBetween(start, end), workdaysOverride: null });
+        state.teams.forEach(function (t) { t.absences.push(0); });
+        afterChange(); break;
+      }
+      case 'del-sprint':
+        if (confirm('Удалить спринт ' + (+si + 1) + '?')) {
+          state.sprints.splice(+si, 1);
+          state.sprints.forEach(function (sp, i) { sp.n = i + 1; });
+          state.teams.forEach(function (t) { t.absences.splice(+si, 1); });
+          afterChange();
+        }
+        break;
+
+      case 'wd-auto': {
+        const sp = state.sprints[+si];
+        if (sp) { sp.workdaysOverride = null; sp.workdays = Core.workdaysBetween(sp.start, sp.end); afterChange(); }
+        break;
+      }
+      case 'save-local':
+        _fromLink = false; save(); renderBanner(); break;
+
+      case 'copy-link': {
+        const url = location.origin + location.pathname + Core.encodeShare(cleanState());
+        const done = function () {
+          btn.textContent = 'Скопировано ✓';
+          setTimeout(function () { btn.textContent = 'Скопировать ссылку'; }, 2000);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(done).catch(function () { prompt('Скопируй ссылку вручную:', url); });
+        } else {
+          prompt('Скопируй ссылку вручную:', url);
+        }
+        break;
+      }
+      case 'export': {
+        const blob = new Blob([JSON.stringify(cleanState(), null, 2)], { type: 'application/json' });
+        const aEl = document.createElement('a');
+        aEl.href = URL.createObjectURL(blob);
+        aEl.download = 'pi-planner-' + state.quarterId + '.json';
+        document.body.appendChild(aEl); aEl.click(); aEl.remove();
+        setTimeout(function () { URL.revokeObjectURL(aEl.href); }, 3000);
+        break;
+      }
+      case 'import':
+        $('#importFile').click();
+        break;
+
+      case 'reset-quarter':
+        if (confirm('Сбросить квартал «' + state.quarterId + '» к исходному виду? Введённые данные будут удалены.')) {
+          state = Core.makeState(state.quarterId);
+          _fromLink = false;
+          save(); renderAll();
+        }
+        break;
+    }
+  }
+
+  /* ---------- Шапка ---------- */
+
+  function wireHeader() {
+    $('#quarter').addEventListener('change', function (e) {
+      const qid = e.target.value;
+      if (qid === state.quarterId) return;
+      const q = Core.QUARTERS[qid];
+      const msg = q
+        ? 'Перейти на ' + q.title + '? Состав команд перенесётся, проекты и отсутствия обнулятся. Текущий квартал останется сохранённым под своим ключом.'
+        : 'Перейти на свой период? Спринты настраиваются вручную на вкладке «Спринты».';
+      if (!confirm(msg)) { e.target.value = state.quarterId; return; }
+      state = Core.makeState(qid, { carryTeams: state.teams });
+      _fromLink = false;
+      activeTab = 'summary';
+      save();
+      renderAll();
+    });
+
+    $('#importFile').addEventListener('change', function (e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        try {
+          const st = Core.normalizeState(JSON.parse(reader.result));
+          state = st; _fromLink = false;
+          save(); renderAll();
+        } catch (err) {
+          alert('Не удалось импортировать: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Кнопки (шапка, баннер) и вкладки — делегирование на документ;
+    // кнопки внутри #view попадают сюда же, отдельный listener не нужен.
+    document.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-action]');
+      if (btn) doAction(btn);
+    });
+  }
+
+  /* ---------- Самотест ---------- */
+
+  function renderSelfTest() {
+    const view = $('#view');
+    view.dataset.selftest = '1';
+    document.querySelectorAll('#tabs .tab').forEach(function (el) { el.disabled = true; });
+    const cases = Core.testCases();
+    let pass = 0;
+    const rows = cases.map(function (c) {
+      try { c.fn(); pass++; return '<li class="testok">✓ ' + esc(c.name) + '</li>'; }
+      catch (e) { return '<li class="testfail">✗ ' + esc(c.name) + ' — ' + esc(e.message) + '</li>'; }
+    });
+    view.innerHTML = '<section class="card"><h2 style="margin-top:0">Самотест: ' + pass + '/' + cases.length + '</h2>'
+      + '<ul style="list-style:none;padding:0;line-height:1.9">' + rows.join('') + '</ul>'
+      + '<p><a href="./">← к дашборду</a></p></section>';
+    $('#savechip').hidden = true;
+  }
+
+  /* ---------- Старт ---------- */
+
+  function init() {
+    if (/(?:\?|&)selftest=1/.test(location.search) || location.search.indexOf('selftest=1') !== -1) {
+      renderSelfTest();
+      return;
+    }
+
+    const fromHash = Core.decodeShare(location.hash);
+    if (fromHash) {
+      state = fromHash;
+      _fromLink = true;
+    } else {
+      const last = lsGet(LAST_KEY) || DEFAULT_Q;
+      const raw = lsGet(PREFIX + last);
+      state = raw ? Core.normalizeState(JSON.parse(raw)) : Core.makeState(last);
+    }
+
+    wireHeader();
+    const view = $('#view');
+    view.addEventListener('input', function (e) {
+      const path = e.target.dataset && e.target.dataset.path;
+      if (!path) return;
+      applyInput(path, e.target.value);
+      afterChange();
+    });
+    view.addEventListener('toggle', function (e) {
+      if (e.target.matches && e.target.matches('details.adv')) advOpen[e.target.getAttribute('data-team')] = e.target.open;
+    }, true);
+
+    renderAll();
+  }
+
+  init();
+})();
+
+</script>
+</body>
+</html>

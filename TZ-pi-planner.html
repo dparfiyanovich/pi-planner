@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ТЗ (драфт 0.1): PI-планировщик ёмкости команд на квартал</title>
+<style>
+  body{font-family:-apple-system,"Segoe UI",Roboto,sans-serif;max-width:900px;margin:2rem auto;padding:0 1.2rem;line-height:1.55;color:#1a1f2b;background:#fff}
+  h1{font-size:1.6em;border-bottom:3px solid #2b5fd9;padding-bottom:.4em}
+  h2{font-size:1.3em;margin-top:1.8em;border-bottom:1px solid #d9dee8;padding-bottom:.25em}
+  h3{font-size:1.08em;margin-top:1.4em}
+  table{border-collapse:collapse;margin:1em 0;width:100%}
+  th,td{border:1px solid #ccd3e0;padding:6px 10px;text-align:left;vertical-align:top}
+  th{background:#eef2fa}
+  tr:nth-child(even) td{background:#f8fafd}
+  code{background:#f1f3f8;padding:1px 5px;border-radius:4px;font-size:.92em}
+  pre{background:#f4f6fa;border:1px solid #d9dee8;border-radius:8px;padding:12px;overflow-x:auto;font-size:.88em;line-height:1.4}
+  pre code{background:none;padding:0}
+  a{color:#2b5fd9}
+  .meta{color:#5a6474;font-size:.95em}
+  .warn{background:#fff7e0;border-left:4px solid #e0a300;padding:6px 12px;border-radius:0 6px 6px 0}
+  hr{border:none;border-top:1px solid #d9dee8;margin:2em 0}
+</style>
+</head>
+<body>
+
+<h1>ТЗ 0.2: PI-планировщик ёмкости команд на квартал</h1>
+<p class="meta"><strong>Дата:</strong> 01.12.2026 · <strong>Статус:</strong> 0.2 — согласовано 04.12.2026, в реализации<br>
+<strong>Репозиторий (предложение):</strong> <code>pi-planner</code> → https://dparfiyanovich.github.io/pi-planner/<br>
+<strong>Связанный проект:</strong> flow-lens (метрики потока) — наследуем стек и подход.</p>
+
+<h2>1. Контекст и цель</h2>
+<ul>
+<li>Есть flow-lens (расчёт показателей команды по CSV из Jira). Нужен второй инструмент — интерактивный дашборд <strong>планирования ёмкости на квартал (PI)</strong>: раскидать capacity команд по направлениям и не уйти в перерасход до PI Planning.</li>
+<li>Первая цель — <strong>Q1 2027</strong> по SAFe-календарю (график agile-событий 2027, производственный календарь РБ): ПИП 12–13 января, итерации с 18 января, 6 итераций × 2 недели, I&amp;A 14 апреля.</li>
+<li>Хостинг — GitHub Pages (статика), доступ команде по ссылке. Вводит значения PO, введённое сохраняется.</li>
+</ul>
+
+<h2>2. Стек и преемственность (как flow-lens)</h2>
+<ul>
+<li>Vanilla JS без зависимостей и без сборки (no CDN, no framework), чарты — рукописный SVG, RU-интерфейс.</li>
+<li>Структура: <code>src/*.js</code> — по одному файлу на заботу; <code>src/build.js</code> склеивает в <code>index.html</code>; DOM-free <code>core.js</code> — самотесты гоняются в Node (<code>node src/tests.js</code>) и в браузере (<code>?selftest=1</code>).</li>
+<li><code>.nojekyll</code>, GitHub Pages от ветки <code>main</code>.</li>
+<li><strong>Отличие от flow-lens:</strong> здесь хранение нужно по ТЗ → localStorage (в flow-lens принципиально «no browser storage»).</li>
+</ul>
+
+<h2>3. Модель расчёта (обоснование по SAFe)</h2>
+<p>Что говорит SAFe (первоисточники — раздел 10):</p>
+<ul>
+<li><strong>Capacity allocation</strong> — «распределение работы по типам work items на планируемый период» (глоссарий SAFe). Фиксированных цифр SAFe <strong>не задаёт</strong>; типовая эмпирика — 10–30% ёмкости на enablers; отдельное правило — <strong>не планировать на 100% ёмкости</strong>.</li>
+<li>Стандарт де-факто для ёмкости команды: <strong>люди × рабочие дни × focus factor − отсутствия</strong>; focus factor обычно 70–80% (встречи, поддержка, админ).</li>
+</ul>
+<p>Следствие: 20/10/5 — это не «стандарт SAFe», а калибровка команды. Дашборд фиксирует их как <strong>дефолты, которые можно менять</strong>, а сверку с фактом делаем позже через flow-lens (этап 2).</p>
+
+<h3>3.1 Формулы</h3>
+<p>Для команды <code>i</code> и спринта <code>s</code> (единицы — чел·дни):</p>
+<pre><code>Ёмкость спринта:  C(i,s) = (P_i × D_s − A(i,s)) × F_i / 100
+Ёмкость квартала: C_i    = Σ_s C(i,s)
+Резерв аллокаций: R_i    = C_i × (adhoc% + techdebt% + training%) / 100
+Пул на проекты:   Pool_i = C_i − R_i
+Занято проектами: Pr_i   = Σ дней проектов команды i
+Свободно:         Free_i = Pool_i − Pr_i   (&lt; 0 → перерасход, красная подсветка)
+Загрузка пула:    Load_i  = Pr_i / Pool_i</code></pre>
+<p>где <code>P_i</code> — людей в команде, <code>D_s</code> — рабочих дней в спринте, <code>A(i,s)</code> — отсутствия (отпуск/больничные, чел·дни), <code>F_i</code> — focus factor % (расширенный параметр, по умолчанию 100%).</p>
+
+<h3>3.2 Дефолты и валидация</h3>
+<ul>
+<li>ad-hoc <strong>20%</strong>, техдолг <strong>10%</strong>, обучение <strong>5%</strong> → на проекты остаётся <strong>65%</strong> ёмкости (консервативнее эмпирики SAFe 10–30% на enablers — осознанный выбор для DS-команд).</li>
+<li>Каждое поле 0–90%, сумма всех трёх ≤ 90%.</li>
+<li>Санити-пример: 5 человек × 59 раб. дней = <strong>295 ч·д</strong>; резерв 35% = <strong>103 ч·д</strong>; пул = <strong>192 ч·д</strong> на квартал (≈ 32 ч·д/спринт).</li>
+</ul>
+
+<h3>3.3 Календарь 2027 (пресеты)</h3>
+<p>Пресеты по приложенному графику agile-событий 2027 (праздники и переносы — производственный календарь РБ):</p>
+<table>
+<tr><th>Квартал</th><th>Даты PI</th><th>Итераций</th><th>ПИП</th><th>I&amp;A</th></tr>
+<tr><td>Q1</td><td>18 янв – 11 апр</td><td>6</td><td>12–13 янв</td><td>14 апр</td></tr>
+<tr><td>Q2</td><td>12 апр – 4 июл</td><td>6</td><td>6–7 апр</td><td>14 июл</td></tr>
+<tr><td>Q3</td><td>5 июл – 10 окт</td><td>7</td><td>29–30 июн</td><td>13 окт</td></tr>
+<tr><td>Q4</td><td>11 окт – 16 янв 2028</td><td>7</td><td>5–6 окт</td><td>22 дек</td></tr>
+</table>
+<p>Праздники РБ 2027 (вшитые данные): 1–2, 7–8 янв; 8 мар; 1, 9, 10, 11 мая (10 мая — перенос с рабочей субботы 8 мая); 3 июл; 7 ноя; 25 дек. Рабочие дни каждого спринта считаются автоматически, правятся вручную.</p>
+<p><strong>Q1 2027 детально</strong> (проверено расчётом):</p>
+<table>
+<tr><th>Спринт</th><th>Даты</th><th>Рабочие дни</th></tr>
+<tr><td>1</td><td>18–31 янв</td><td>10</td></tr>
+<tr><td>2</td><td>1–14 фев</td><td>10</td></tr>
+<tr><td>3</td><td>15–28 фев</td><td>10</td></tr>
+<tr><td>4</td><td>1–14 мар</td><td><strong>9</strong> (8 марта — праздник)</td></tr>
+<tr><td>5</td><td>15–28 мар</td><td>10</td></tr>
+<tr><td>6</td><td>29 мар – 11 апр</td><td>10</td></tr>
+<tr><td><strong>Σ</strong></td><td>18 янв – 11 апр</td><td><strong>59</strong></td></tr>
+</table>
+
+<h2>4. Функциональные требования</h2>
+
+<h3>4.1 Шапка</h3>
+<ul>
+<li>Селектор квартала: пресеты Q1–Q4 2027 + «Свой» (N итераций, даты вручную).</li>
+<li>Плашка: даты PI, число итераций, ПИП, I&amp;A.</li>
+<li>Кнопки: «Скопировать ссылку», «Экспорт JSON», «Импорт JSON», «Сбросить квартал».</li>
+</ul>
+
+<h3>4.2 Аллокации (одни на квартал, применяются ко всем командам)</h3>
+<ul>
+<li>Три поля с %: ad-hoc (20), техдолг (10), обучение (5); шаг 1%.</li>
+<li>Рядом с каждым — пересчёт в чел·дни для каждой команды (в сводке).</li>
+<li>Подсказка со ссылкой на SAFe-обоснование.</li>
+</ul>
+
+<h3>4.3 Команды</h3>
+<ul>
+<li>Список команд: добавить / переименовать / удалить (с подтверждением).</li>
+<li>Параметры: людей (≥ 1), focus factor % (расширенный, по умолчанию 100%), отсутствия.</li>
+<li>Отсутствия — матрица чел·дней по спринтам (команды × спринты), дефолт 0; сумма видна в карточке команды. <strong>Доп-функционал:</strong> блок «Расширенное» (отсутствия + focus factor) свёрнут по умолчанию — отпускной график вносится, когда станет известен.</li>
+</ul>
+
+<h3>4.4 Проекты (в чел·днях)</h3>
+<ul>
+<li>У каждой команды свой список: название + чел·дни (+ опциональное примечание).</li>
+<li>Действия: добавить, дублировать, удалить строку.</li>
+<li>Сумма по команде + % от пула; суммарно по всем командам — в сводке.</li>
+<li>Проекты <strong>вычитаются из пула своей команды</strong>; пул = ёмкость команды минус аллокации.</li>
+</ul>
+
+<h3>4.5 Сводка (главный экран)</h3>
+<p>Таблица по командам: ёмкость квартала (ч·д) → резерв аллокаций (ч·д) → пул на проекты (ч·д) → проекты (ч·д) → свободно (ч·д) → загрузка пула (%).</p>
+<ul>
+<li>Цветовые пороги: зелёный ≤ 70%, жёлтый 71–90%, красный &gt; 90% или перерасход; отдельная метка ⚠ при Free &lt; 0.</li>
+<li>Итоговая строка по всем командам.</li>
+<li>SVG-диаграмма: горизонтальный stacked bar на команду — [ad-hoc][техдолг][обучение][проекты][свободно].</li>
+</ul>
+
+<h3>4.6 Спринты</h3>
+<ul>
+<li>Таблица: №, даты (из пресета, правится), рабочие дни (авто, правится), ёмкость каждой команды в ч·д (с учётом отсутствий), резерв и пул в ч·д.</li>
+<li>Праздники внутри спринта — пометкой/тултипом.</li>
+<li>Распределение проектов по спринтам — <strong>этап 2</strong> (в v1 проекты на уровне квартала).</li>
+</ul>
+
+<h3>4.7 Хранение и шаринг</h3>
+<ul>
+<li><strong>localStorage</strong>, ключ на квартал: <code>pi-planner:&lt;quart-id&gt;</code> (например <code>pi-planner:2027-Q1</code>).</li>
+<li>Автосохранение на каждое изменение (debounce ~300 мс), плашка «Сохранено ЧЧ:ММ».</li>
+<li><strong>«Скопировать ссылку»</strong>: состояние кодируется в hash (<code>#d=base64url(JSON)</code>); при открытии — восстановление и предложение «Сохранить локальную копию». Ссылка — снимок; после правок пересоздаётся.</li>
+<li><strong>Экспорт/импорт JSON</strong> (файл <code>pi-planner-2027-Q1.json</code>).</li>
+<li>«Сбросить квартал» — с подтверждением. Данные не покидают браузер, кроме явно созданной ссылки.</li>
+</ul>
+
+<h3>4.8 Валидации</h3>
+<ul>
+<li>Люди ≥ 1; дни проектов ≥ 0; проценты 0–90; сумма аллокаций ≤ 90%.</li>
+<li>Даты спринтов валидны и не пересекаются (мягкое предупреждение).</li>
+<li>Отсутствия за спринт ≤ людей × раб. дни (предупреждение).</li>
+</ul>
+
+<h2>5. Интерфейс (макет)</h2>
+<pre><code>┌ PI-планировщик ─ [Квартал: Q1 2027 ▾]  ПИП 12–13.01 · 6 итераций · I&amp;A 14.04 ─ [Ссылка][JSON][Сброс] ┐
+│ [Сводка] [Команды и проекты] [Спринты]                                                              │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ Аллокации:  ad-hoc 20% · техдолг 10% · обучение 5%   (править)          Сохранено 14:32            │
+│                                                                                                     │
+│ Команда │ Ёмкость │ Резерв 35% │ Пул 65% │ Проекты │ Свободно │ Загрузка пула                        │
+│ DS-1    │ 295 ч·д │ 103 ч·д   │ 192 ч·д │ 180     │ +12      │ 94%  ▓▓▓▓▓▓▓▓▓░  ⚠ близко       │
+│ DS-2    │ 442 ч·д │ 155 ч·д   │ 287 ч·д │ 200     │ +87      │ 70%  ▓▓▓▓▓▓▓░░░                 │
+│ Итого   │ 737 ч·д │ 258       │ 479     │ 380     │ +99      │ 79%                              │
+│ [+ команда]                                                                                         │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────┘</code></pre>
+<p>Карточка команды (таб «Команды и проекты»):</p>
+<pre><code>┌ DS-1 ────────────────────────────────────────────────┐
+│ Люди: [5]   Focus factor: [100]% (расш.)             │
+│ Отсутствия, ч·д по спринтам: [0][0][0][0][0][0] Σ 0  │
+│ Проекты (чел·дни):                                   │
+│  • Прогноз-модель        [80]                        │
+│  • Дашборд качества      [40]                        │
+│  [+ проект]  Σ 120 ч·д = 63% пула                    │
+└──────────────────────────────────────────────────────┘</code></pre>
+<ul>
+<li>3 таба: «Сводка», «Команды и проекты», «Спринты».</li>
+<li>Чел·дни — целые с шагом 0,5. Проценты — целые.</li>
+<li>Мобильные: таблицы со горизонтальным скроллом (без спец-адаптива в v1).</li>
+</ul>
+
+<h2>6. Нефункциональные требования</h2>
+<ul>
+<li>GitHub Pages, статика, <code>.nojekyll</code>; публичный репозиторий (как flow-lens) — данные в репо не попадают.</li>
+<li>Без внешних зависимостей (CDN, шрифты, аналитика — нет). Работает офлайн после первой загрузки.</li>
+<li>Самотест <code>?selftest=1</code> + <code>node src/tests.js</code>: формулы, календарь 2027 (Q1 = 59 дней), кодирование hash, валидации, импорт/экспорт.</li>
+<li>Тема — единая светлая (тёмная не в v1).</li>
+</ul>
+
+<h2>7. Структура состояния (JSON)</h2>
+<pre><code>{
+  "version": 1,
+  "quarter": "2027-Q1",
+  "title": "Q1 2027",
+  "pips": "12–13 янв",
+  "ia": "14 апр",
+  "sprints": [
+    { "n": 1, "start": "2027-01-18", "end": "2027-01-31", "workdays": 10 }
+  ],
+  "holidays": ["2027-03-08"],
+  "allocations": { "adhoc": 20, "techdebt": 10, "training": 5 },
+  "teams": [
+    {
+      "name": "DS-1",
+      "people": 5,
+      "focusFactor": 100,
+      "absences": [0, 0, 0, 0, 0, 0],
+      "projects": [
+        { "name": "Прогноз-модель", "days": 80, "note": "" }
+      ]
+    }
+  ]
+}</code></pre>
+
+<h2>8. Этапы</h2>
+<ul>
+<li><strong>Этап 1 (MVP, к ПИП 12–13 января):</strong> пресеты 2027, команды + проекты + аллокации, сводка + SVG, localStorage + ссылка + JSON, самотест, деплой на GitHub Pages.</li>
+<li><strong>Этап 2 (по факту использования):</strong> распределение проектов по спринтам; override аллокаций per team; сценарии-копии квартала («оптимист/консервативный»); печать/PDF; план vs факт из flow-lens.</li>
+<li><strong>Этап 3 (опционально):</strong> EN-локаль, сводная по нескольким ART.</li>
+</ul>
+
+<h2>9. Решённые вопросы (04.12.2026)</h2>
+<ol>
+<li>Название репо: <strong><code>pi-planner</code></strong> → https://dparfiyanovich.github.io/pi-planner/</li>
+<li>Focus factor: <strong>остаётся в v1</strong> — расширенный параметр в карточке команды, по умолчанию 100%.</li>
+<li>Шаг ввода для проектов и отсутствий: <strong>0,5 ч·д</strong> — подтверждён.</li>
+<li>Отсутствия/отпуска: <strong>доп-функционал</strong> — блок «Расширенное» в карточке команды свёрнут; факт по отпускам вносится по мере уточнения (см. 4.3).</li>
+</ol>
+
+<h2>10. Источники</h2>
+<ul>
+<li>SAFe Glossary — Capacity Allocation: <a href="https://framework.scaledagile.com/glossary">https://framework.scaledagile.com/glossary</a></li>
+<li>SAFe, Architectural Runway — «10–30% capacity allocation to enablers is typical»: <a href="https://framework.scaledagile.com/team-and-technical-agility-discipline/implementing-the-architectural-runway-competency">framework.scaledagile.com/…/implementing-the-architectural-runway-competency</a></li>
+<li>Scaled Agile Blog — «Agile Planning to 100% Capacity? Don't Do It!» : <a href="https://scaledagile.com/blog/planning-to-100-capacity-dont-do-it">scaledagile.com/blog/planning-to-100-capacity-dont-do-it</a></li>
+<li>Smartsheet — Agile Capacity Planning (focus factor): <a href="https://www.smartsheet.com/content/agile-sprint-scrum-capacity-planning">smartsheet.com/content/agile-sprint-scrum-capacity-planning</a></li>
+<li>Savah — Team Capacity Management for SAFe PI Planning: <a href="https://www.savahapp.com/blog/team-capacity-management-for-safe-pi-planning-a-practical-guide">savahapp.com/blog/team-capacity-management-for-safe-pi-planning-a-practical-guide</a></li>
+</ul>
+
+<hr>
+<p class="meta"><strong>История:</strong> 0.1 — драфт (01.12.2026): гибридное хранение (localStorage + ссылка), единицы — чел·дни, несколько команд, пресеты календаря 2027. 0.2 — согласовано (04.12.2026): репо <code>pi-planner</code>, focus factor остаётся в v1, шаг 0,5 ч·д, отсутствия — доп-функционал.</p>
+
+</body>
+</html>
